@@ -22,7 +22,7 @@ import {
 import { shapeSize, type Piece } from '../core/pieces';
 import { recordBest, saveRun } from '../save';
 import { sfx } from '../sfx';
-import { BLOCK, C, H, STONE, W, button, fitCamera, fmt, fmtMult, text } from '../ui';
+import { BLOCK, C, H, STONE, W, box, button, fitCamera, fmt, fmtMult, text } from '../ui';
 
 const CELL = 78;
 const BX = (W - CELL * N) / 2;
@@ -84,7 +84,7 @@ export class GameScene extends Phaser.Scene {
     for (let i = 0; i < N * N; i++) {
       const t = text(this, BX + (i % N) * CELL + CELL / 2, BY + Math.floor(i / N) * CELL + CELL / 2 + 2, '', 30)
         .setOrigin(0.5)
-        .setStroke('#000', 6)
+        .setStroke('#2a1f17', 7)
         .setVisible(false);
       this.bombTexts.push(t);
     }
@@ -124,11 +124,11 @@ export class GameScene extends Phaser.Scene {
     this.hud.target = text(this, 30, 152, '', 22, C.dim);
     this.hud.sets = text(this, W - 30, 152, '', 22, C.dim).setOrigin(1, 0);
     this.calcG = this.add.graphics();
-    this.hud.chips = text(this, 195, 240, '0', 50).setOrigin(0.5);
-    this.hud.x = text(this, W / 2, 232, '×', 44, C.dim).setOrigin(0.5);
-    this.hud.mult = text(this, 525, 240, '0', 50).setOrigin(0.5);
-    this.hud.chipsL = text(this, 195, 204, '칩', 17, '#bcd6ff').setOrigin(0.5);
-    this.hud.multL = text(this, 525, 204, '배수', 17, '#ffc2c8').setOrigin(0.5);
+    this.hud.chips = text(this, 190, 240, '0', 50, '#faf3e3').setStroke('#2a1f17', 8).setOrigin(0.5);
+    this.hud.x = text(this, W / 2, 232, '×', 44, C.text).setOrigin(0.5);
+    this.hud.mult = text(this, 526, 240, '0', 50, '#faf3e3').setStroke('#2a1f17', 8).setOrigin(0.5);
+    this.hud.chipsL = text(this, 195, 204, '칩', 17, '#faf3e3').setOrigin(0.5);
+    this.hud.multL = text(this, 525, 204, '배수', 17, '#faf3e3').setOrigin(0.5);
     this.charmLayer = this.add.container(0, 0);
     this.drawCalc();
   }
@@ -136,15 +136,14 @@ export class GameScene extends Phaser.Scene {
   drawCalc() {
     const g = this.calcG;
     g.clear();
-    g.fillStyle(C.panel, 1).fillRoundedRect(24, 178, W - 48, 106, 18);
-    g.fillStyle(C.chips, 1).fillRoundedRect(50, 188, 290, 86, 14);
-    g.fillStyle(C.mult, 1).fillRoundedRect(380, 188, 290, 86, 14);
+    box(g, 50, 188, 280, 86, C.chips);
+    box(g, 386, 188, 280, 86, C.mult);
   }
 
   refreshHud() {
     const st = this.st;
     const boss = st.boss ? `  ☠ ${BOSSES[st.boss].name}` : '';
-    this.hud.round.setText(`라운드 ${st.round}/${ROUNDS}${boss}`).setColor(st.boss ? '#ff8a8a' : C.text);
+    this.hud.round.setText(`라운드 ${st.round}/${ROUNDS}${boss}`).setColor(st.boss ? C.boss : C.text);
     this.hud.coins.setText(`코인 ${st.coins}`);
     this.hud.target.setText(`목표 ${fmt(st.target)}`);
     const sets = st.setsLeft + (st.hand.some(Boolean) ? 1 : 0);
@@ -158,9 +157,13 @@ export class GameScene extends Phaser.Scene {
     this.hud.score.setText(fmt(this.shownScore));
     const g = this.barG;
     g.clear();
-    g.fillStyle(C.panel, 1).fillRoundedRect(30, 136, W - 60, 12, 6);
+    g.fillStyle(C.paper, 1).fillRect(30, 134, W - 60, 14);
     const f = Math.min(1, this.shownScore / st.target);
-    if (f > 0) g.fillStyle(f >= 1 ? 0x2fbf71 : C.goldN, 1).fillRoundedRect(30, 136, Math.max(12, (W - 60) * f), 12, 6);
+    if (f > 0) g.fillStyle(f >= 1 ? C.green : C.goldN, 1).fillRect(30, 134, (W - 60) * f, 14);
+    // tick marks every 10%
+    g.fillStyle(C.ink, 0.35);
+    for (let k = 1; k < 10; k++) g.fillRect(30 + ((W - 60) * k) / 10, 134, 2, 14);
+    g.lineStyle(3, C.ink, 1).strokeRect(30, 134, W - 60, 14);
   }
 
   drawCharms() {
@@ -173,17 +176,23 @@ export class GameScene extends Phaser.Scene {
       const y = 298;
       const id = this.st.charms[k];
       const g = this.add.graphics();
-      g.fillStyle(C.panel, 1).fillRoundedRect(x, y, w, 72, 12);
-      g.lineStyle(2, id ? CHARMS[id].color : C.line, id ? 0.9 : 0.5).strokeRoundedRect(x, y, w, 72, 12);
+      if (id) box(g, x, y, w - 4, 68, C.paper, { sh: 4 });
+      else {
+        g.lineStyle(2, C.ink, 0.3);
+        for (let d = 0; d < w - 4; d += 12) g.lineBetween(x + d, y, x + Math.min(d + 6, w - 4), y);
+        for (let d = 0; d < w - 4; d += 12) g.lineBetween(x + d, y + 68, x + Math.min(d + 6, w - 4), y + 68);
+        g.lineBetween(x, y, x, y + 68).lineBetween(x + w - 4, y, x + w - 4, y + 68);
+      }
       this.charmLayer.add(g);
       if (!id) continue;
       const d = CHARMS[id];
-      g.fillStyle(d.color, 1).fillCircle(x + 26, y + 36, 18);
-      const ic = text(this, x + 26, y + 37, d.icon, d.icon.length > 1 ? 16 : 20, '#1a1426').setOrigin(0.5);
-      const nm = text(this, x + 48, y + 36, d.name, d.name.length > 3 ? 16 : 19).setOrigin(0, 0.5);
+      g.fillStyle(d.color, 1).fillCircle(x + 26, y + 34, 17);
+      g.lineStyle(3, C.ink, 1).strokeCircle(x + 26, y + 34, 17);
+      const ic = text(this, x + 26, y + 35, d.icon, d.icon.length > 1 ? 15 : 19, '#2a1f17').setOrigin(0.5);
+      const nm = text(this, x + 48, y + 34, d.name, d.name.length > 3 ? 16 : 19).setOrigin(0, 0.5);
       if (nm.width > w - 52) nm.setScale((w - 52) / nm.width);
       const extra = id === 'ember' && this.st.ember > 0 ? `+${this.st.ember}` : id === 'piggy' && this.st.piggy > 0 ? `+${fmtMult(this.st.piggy)}` : '';
-      const ex = extra ? text(this, x + w - 8, y + 64, extra, 16, '#ffd25a').setOrigin(1, 1) : null;
+      const ex = extra ? text(this, x + w - 8, y + 64, extra, 16, C.gold).setOrigin(1, 1) : null;
       const zone = this.add.zone(x + w / 2, y + 36, w, 72).setInteractive({ useHandCursor: true });
       zone.on('pointerup', () => this.showTip(d.name, d.desc, d.color));
       this.charmLayer.add([ic, nm, zone, ...(ex ? [ex] : [])]);
@@ -196,9 +205,9 @@ export class GameScene extends Phaser.Scene {
     const t = text(this, 0, 18, body, 24, C.text, false).setOrigin(0.5, 0).setWordWrapWidth(560).setLineSpacing(6);
     const h = t.height + 80;
     const g = this.add.graphics();
-    g.fillStyle(0x0d0b16, 0.96).fillRoundedRect(-310, -30, 620, h, 16);
-    g.lineStyle(3, color, 1).strokeRoundedRect(-310, -30, 620, h, 16);
-    const tt = text(this, 0, -12, title, 28, '#' + color.toString(16).padStart(6, '0')).setOrigin(0.5, 0);
+    box(g, -310, -30, 620, h, C.paper);
+    g.fillStyle(color, 1).fillRect(-307, -27, 614, 10);
+    const tt = text(this, 0, -8, title, 28, C.text).setOrigin(0.5, 0);
     t.y = 30;
     c.add([g, tt, t]);
     this.tip = c;
@@ -219,40 +228,49 @@ export class GameScene extends Phaser.Scene {
   }
 
   drawCell(g: Phaser.GameObjects.Graphics, x: number, y: number, size: number, cell: Cell, alpha = 1) {
-    const pad = Math.max(2, size * 0.04);
-    const r = size * 0.16;
+    const pad = Math.max(2, size * 0.05);
+    const lw = Math.max(2, Math.round(size * 0.045));
     const col = cell.stone ? STONE : BLOCK[cell.color];
-    g.fillStyle(0x000000, 0.35 * alpha).fillRoundedRect(x + pad, y + pad + size * 0.05, size - pad * 2, size - pad * 2, r);
-    g.fillStyle(col, alpha).fillRoundedRect(x + pad, y + pad, size - pad * 2, size - pad * 2, r);
-    g.fillStyle(0xffffff, 0.22 * alpha).fillRoundedRect(x + pad * 2, y + pad * 2, size - pad * 4, size * 0.3, r * 0.7);
+    const s = size - pad * 2;
+    // flat printed tile: ink outline, a darker bottom/right edge, no gloss
+    g.fillStyle(C.ink, alpha).fillRect(x + pad, y + pad, s, s);
+    g.fillStyle(Phaser.Display.Color.IntegerToColor(col).darken(22).color, alpha).fillRect(x + pad + lw, y + pad + lw, s - lw * 2, s - lw * 2);
+    g.fillStyle(col, alpha).fillRect(x + pad + lw, y + pad + lw, s - lw * 2 - size * 0.08, s - lw * 2 - size * 0.08);
+    if (!cell.stone && cell.bomb === undefined) {
+      // tiny printed dot pattern so tiles feel like paper chips, not glass
+      g.fillStyle(C.ink, 0.16 * alpha);
+      const st = size * 0.2;
+      for (let dy = st; dy < s - st * 0.6; dy += st) for (let dx = st; dx < s - st * 0.6; dx += st) g.fillRect(x + pad + dx, y + pad + dy, Math.max(1, size * 0.03), Math.max(1, size * 0.03));
+    }
     if (cell.stone) {
-      g.lineStyle(Math.max(1, size * 0.04), 0x3e3a46, alpha);
+      g.lineStyle(Math.max(1, size * 0.04), C.ink, alpha);
       g.lineBetween(x + size * 0.3, y + size * 0.25, x + size * 0.5, y + size * 0.5);
       g.lineBetween(x + size * 0.5, y + size * 0.5, x + size * 0.42, y + size * 0.78);
       g.lineBetween(x + size * 0.5, y + size * 0.5, x + size * 0.75, y + size * 0.6);
     }
     if (cell.bomb !== undefined) {
-      g.fillStyle(0x1a1420, alpha).fillCircle(x + size / 2, y + size / 2 + size * 0.04, size * 0.3);
-      g.fillStyle(0xffffff, 0.25 * alpha).fillCircle(x + size * 0.42, y + size * 0.44, size * 0.08);
-      g.lineStyle(Math.max(2, size * 0.05), 0xffc23d, alpha);
+      g.fillStyle(C.ink, alpha).fillCircle(x + size / 2, y + size / 2 + size * 0.04, size * 0.3);
+      g.fillStyle(C.paper, 0.5 * alpha).fillRect(x + size * 0.36, y + size * 0.4, size * 0.08, size * 0.08);
+      g.lineStyle(Math.max(2, size * 0.05), C.ink, alpha);
       g.lineBetween(x + size * 0.62, y + size * 0.28, x + size * 0.74, y + size * 0.14);
-      g.fillStyle(0xff7a3d, alpha).fillCircle(x + size * 0.76, y + size * 0.12, size * 0.07);
+      g.fillStyle(0xe8582a, alpha).fillCircle(x + size * 0.76, y + size * 0.12, size * 0.08);
     }
   }
 
   drawBoard(board: (Cell | null)[]) {
     const g = this.boardG;
     g.clear();
-    g.fillStyle(C.panel, 1).fillRoundedRect(BX - 12, BY - 12, CELL * N + 24, CELL * N + 24, 18);
+    box(g, BX - 12, BY - 12, CELL * N + 24, CELL * N + 24, C.panel, { sh: 8, line: 4 });
     for (let i = 0; i < N * N; i++) {
       const x = BX + (i % N) * CELL;
       const y = BY + Math.floor(i / N) * CELL;
-      g.fillStyle(C.panel2, 1).fillRoundedRect(x + 3, y + 3, CELL - 6, CELL - 6, 10);
+      g.fillStyle(C.panel2, 1).fillRect(x + 4, y + 4, CELL - 8, CELL - 8);
+      g.fillStyle(C.ink, 0.1).fillRect(x + 4, y + 4, CELL - 8, 4);
       const cell = board[i];
       const t = this.bombTexts[i];
       if (cell) this.drawCell(g, x, y, CELL, cell);
       if (cell?.bomb !== undefined) {
-        t.setText(String(cell.bomb)).setVisible(true).setColor(cell.bomb <= 1 ? '#ff4d5e' : cell.bomb <= 2 ? '#ffc23d' : '#ffffff');
+        t.setText(String(cell.bomb)).setVisible(true).setColor(cell.bomb <= 1 ? '#ff6a4d' : cell.bomb <= 2 ? '#ffc23d' : '#faf3e3');
       } else t.setVisible(false);
     }
   }
@@ -273,7 +291,8 @@ export class GameScene extends Phaser.Scene {
   drawHand() {
     const g = this.handG;
     g.clear();
-    g.fillStyle(C.panel, 0.6).fillRoundedRect(20, HAND_Y - 115, W - 40, 230, 22);
+    box(g, 20, HAND_Y - 115, W - 46, 226, C.panel, { sh: 6 });
+    g.lineStyle(2, C.ink, 0.25).lineBetween(255, HAND_Y - 95, 255, HAND_Y + 90).lineBetween(470, HAND_Y - 95, 470, HAND_Y + 90);
     this.st.hand.forEach((p, slot) => {
       if (!p || this.drag?.slot === slot) return;
       const o = this.handOrigin(slot, p);
@@ -340,13 +359,14 @@ export class GameScene extends Phaser.Scene {
         if (!full(idx(j, k))) fr = false;
         if (!full(idx(k, j))) fc = false;
       }
-      if (fr) g.fillStyle(0xffffff, 0.18).fillRoundedRect(BX, BY + k * CELL, CELL * N, CELL, 10);
-      if (fc) g.fillStyle(0xffffff, 0.18).fillRoundedRect(BX + k * CELL, BY, CELL, CELL * N, 10);
+      if (fr) g.fillStyle(C.ink, 0.14).fillRect(BX, BY + k * CELL, CELL * N, CELL);
+      if (fc) g.fillStyle(C.ink, 0.14).fillRect(BX + k * CELL, BY, CELL, CELL * N);
     }
     piece.shape.forEach(([dc, dr]) => {
       const x = BX + (c + dc) * CELL;
       const y = BY + (r + dr) * CELL;
-      g.fillStyle(BLOCK[piece.color], 0.35).fillRoundedRect(x + 4, y + 4, CELL - 8, CELL - 8, 10);
+      g.fillStyle(BLOCK[piece.color], 0.45).fillRect(x + 6, y + 6, CELL - 12, CELL - 12);
+      g.lineStyle(3, C.ink, 0.6).strokeRect(x + 6, y + 6, CELL - 12, CELL - 12);
     });
   }
 
@@ -392,7 +412,7 @@ export class GameScene extends Phaser.Scene {
     for (const i of res.placed) {
       if (res.cleared.includes(i)) continue;
       const { x, y } = this.cellXY(i);
-      const flash = this.add.rectangle(x, y, CELL - 8, CELL - 8, 0xffffff, 0.6);
+      const flash = this.add.rectangle(x, y, CELL - 8, CELL - 8, C.paper, 0.8);
       this.tweens.add({ targets: flash, alpha: 0, scale: 1.2, duration: 220, onComplete: () => flash.destroy() });
     }
 
@@ -438,20 +458,20 @@ export class GameScene extends Phaser.Scene {
   }
 
   lineFlash(x: number, y: number, w: number, h: number) {
-    const r = this.add.rectangle(x + w / 2, y + h / 2, w, h, 0xffffff, 0.7).setDepth(5);
+    const r = this.add.rectangle(x + w / 2, y + h / 2, w, h, C.paper, 0.85).setDepth(5);
     this.tweens.add({ targets: r, alpha: 0, scaleX: w > h ? 1.05 : 1.6, scaleY: w > h ? 1.6 : 1.05, duration: 300, onComplete: () => r.destroy() });
   }
 
   explosion(at: number) {
     const { x, y } = this.cellXY(at);
     sfx.boom();
-    const ring = this.add.circle(x, y, CELL * 0.5, 0xffc23d, 0.9).setDepth(25);
+    const ring = this.add.circle(x, y, CELL * 0.5, 0xeea23a, 1).setStrokeStyle(5, C.ink).setDepth(25);
     this.tweens.add({ targets: ring, scale: 3.4, alpha: 0, duration: 420, ease: 'Cubic.out', onComplete: () => ring.destroy() });
-    const core = this.add.circle(x, y, CELL * 0.6, 0xffffff, 1).setDepth(26);
+    const core = this.add.circle(x, y, CELL * 0.6, C.paper, 1).setDepth(26);
     this.tweens.add({ targets: core, scale: 0.1, alpha: 0, duration: 260, onComplete: () => core.destroy() });
-    this.particles.setParticleTint(0xff7a3d);
+    this.particles.setParticleTint(0xd9533c);
     this.particles.explode(26, x, y);
-    this.particles.setParticleTint(0xffd25a);
+    this.particles.setParticleTint(C.ink);
     this.particles.explode(16, x, y);
     this.cameras.main.shake(260, 0.012);
   }
@@ -487,9 +507,9 @@ export class GameScene extends Phaser.Scene {
         const lx = s.kind === 'chips' ? 195 : 525;
         const side = s.kind === 'chips' ? 0 : 1;
         this.pops[side]?.destroy();
-        const pop = text(this, lx, 300, `${s.label} ${sign}`, heavy ? 32 : 24, heavy ? '#ffd25a' : '#ffffff')
+        const pop = text(this, lx, 300, `${s.label} ${sign}`, heavy ? 32 : 24, heavy ? '#ffd25a' : '#faf3e3')
           .setOrigin(0.5, 0)
-          .setStroke('#000', 8)
+          .setStroke('#2a1f17', 8)
           .setDepth(35);
         this.pops[side] = pop;
         pop.setScale(0.6);
@@ -511,12 +531,12 @@ export class GameScene extends Phaser.Scene {
 
   bigGain(gain: number) {
     const size = Math.min(120, 40 + Math.log10(Math.max(10, gain)) * 16);
-    const color = gain >= 10000 ? '#ff4dd2' : gain >= 2000 ? '#ffd25a' : '#ffffff';
-    const t = text(this, W / 2, BY + CELL * 4, `+${fmt(gain)}`, size, color).setOrigin(0.5).setStroke('#1a0f00', 12).setDepth(36);
+    const color = gain >= 10000 ? '#ff6a4d' : gain >= 2000 ? '#ffc23d' : '#faf3e3';
+    const t = text(this, W / 2, BY + CELL * 4, `+${fmt(gain)}`, size, color).setOrigin(0.5).setStroke('#2a1f17', 12).setShadow(6, 6, '#2a1f17', 0, true, true).setDepth(36);
     t.setScale(0.3);
     this.tweens.add({ targets: t, scale: 1, duration: 260, ease: 'Back.out' });
     this.tweens.add({ targets: t, y: 130, alpha: 0, scale: 0.5, delay: 520, duration: 380, ease: 'Cubic.in', onComplete: () => t.destroy() });
-    if (gain >= 2000) this.cameras.main.flash(200, 255, 220, 120);
+    if (gain >= 2000) this.cameras.main.flash(160, 250, 243, 227);
   }
 
   countScore(done: () => void) {
@@ -549,7 +569,7 @@ export class GameScene extends Phaser.Scene {
     for (const f of res.fizzles) {
       const { x, y } = this.cellXY(f.at);
       sfx.fizzle();
-      const puff = this.add.circle(x, y, CELL * 1.4, 0x6e6878, 0.7).setDepth(25);
+      const puff = this.add.circle(x, y, CELL * 1.4, STONE, 0.7).setDepth(25);
       this.tweens.add({ targets: puff, alpha: 0, scale: 1.3, duration: 450, onComplete: () => puff.destroy() });
       this.cameras.main.shake(200, 0.006);
     }
@@ -573,9 +593,12 @@ export class GameScene extends Phaser.Scene {
 
   banner(title: string, sub: string, color: string, hold = 1400, onDone?: () => void) {
     const c = this.add.container(W / 2, BY + CELL * 4).setDepth(60);
-    const bg = this.add.rectangle(0, 0, W, 220, 0x000000, 0.75);
-    const t = text(this, 0, -30, title, 60, color).setOrigin(0.5).setStroke('#000', 10);
-    const s = text(this, 0, 50, sub, 26, C.text, false).setOrigin(0.5).setWordWrapWidth(640);
+    const bg = this.add.graphics();
+    box(bg, -W / 2 + 30, -110, W - 60, 220, C.paper, { sh: 8, line: 4 });
+    bg.fillStyle(C.ink, 1).fillRect(-W / 2 + 32, -108, W - 64, 12);
+    const t = text(this, 0, -26, title, 60, color).setOrigin(0.5).setStroke('#2a1f17', 10);
+    const s = text(this, 0, 50, sub, 26, C.text, false).setOrigin(0.5).setWordWrapWidth(600);
+    c.setAngle(-2);
     c.add([bg, t, s]);
     c.setScale(1, 0);
     this.tweens.add({ targets: c, scaleY: 1, duration: 200, ease: 'Back.out' });
@@ -595,15 +618,15 @@ export class GameScene extends Phaser.Scene {
     const st = this.st;
     if (st.boss) {
       this.busy = true;
-      this.banner(`☠ ${BOSSES[st.boss].name}`, `보스 라운드 · ${BOSSES[st.boss].desc}`, '#ff6b6b', 1700, () => (this.busy = false));
-    } else this.banner(`라운드 ${st.round}`, `목표 ${fmt(st.target)}점`, '#ffd25a', 900);
+      this.banner(`☠ ${BOSSES[st.boss].name}`, `보스 라운드 · ${BOSSES[st.boss].desc}`, '#e85a3c', 1700, () => (this.busy = false));
+    } else this.banner(`라운드 ${st.round}`, `목표 ${fmt(st.target)}점`, '#eea23a', 900);
   }
 
   roundClear() {
     sfx.win();
-    this.particles.setParticleTint(0xffd25a);
+    this.particles.setParticleTint(0xeea23a);
     for (let k = 0; k < 6; k++) this.time.delayedCall(k * 90, () => this.particles.explode(20, Phaser.Math.Between(120, 600), Phaser.Math.Between(420, 900)));
-    this.banner('라운드 클리어!', `${fmt(this.st.score)}점 / 목표 ${fmt(this.st.target)}`, '#2fbf71', 1100, () => this.showShop());
+    this.banner('라운드 클리어!', `${fmt(this.st.score)}점 / 목표 ${fmt(this.st.target)}`, '#6fb35a', 1100, () => this.showShop());
   }
 
   closeOverlay() {
@@ -616,11 +639,11 @@ export class GameScene extends Phaser.Scene {
     const st = this.st;
     const o = this.add.container(0, 0).setDepth(80);
     this.overlay = o;
-    const shield = this.add.rectangle(W / 2, H / 2, W, H, 0x07060c, 0.88).setInteractive();
+    const shield = this.add.rectangle(W / 2, H / 2, W, H, C.bg, 0.97).setInteractive();
     o.add(shield);
 
     const won = st.won && st.round === ROUNDS;
-    o.add(text(this, W / 2, 70, won ? '8라운드 돌파! 이제 끝없이' : `라운드 ${st.round} 클리어`, 44, won ? '#ff4dd2' : '#2fbf71').setOrigin(0.5));
+    o.add(text(this, W / 2, 70, won ? '8라운드 돌파! 이제 끝없이' : `라운드 ${st.round} 클리어`, 44, won ? C.boss : '#4f8f3e').setOrigin(0.5));
     const rw = st.lastReward;
     if (rw)
       o.add(
@@ -636,17 +659,20 @@ export class GameScene extends Phaser.Scene {
       const y = 285;
       const g = this.add.graphics();
       o.add(g);
-      g.fillStyle(C.panel, 1).fillRoundedRect(x - 108, y, 216, 360, 16);
       if (!id) {
+        g.lineStyle(3, C.ink, 0.3).strokeRoundedRect(x - 108, y, 216, 360, 6);
         o.add(text(this, x, y + 170, '판매 완료', 24, C.dim).setOrigin(0.5));
         return;
       }
       const d = CHARMS[id];
-      g.lineStyle(3, d.color, 1).strokeRoundedRect(x - 108, y, 216, 360, 16);
-      g.fillStyle(d.color, 1).fillCircle(x, y + 58, 38);
-      o.add(text(this, x, y + 59, d.icon, d.icon.length > 1 ? 30 : 38, '#1a1426').setOrigin(0.5));
-      o.add(text(this, x, y + 112, d.name, 28).setOrigin(0.5));
-      o.add(text(this, x, y + 140, d.desc, 19, C.text, false).setOrigin(0.5, 0).setWordWrapWidth(190).setLineSpacing(4));
+      box(g, x - 108, y, 210, 356, C.paper, { sh: 6 });
+      g.fillStyle(d.color, 1).fillRect(x - 105, y + 3, 204, 106);
+      g.lineStyle(3, C.ink, 1).lineBetween(x - 105, y + 109, x + 99, y + 109);
+      g.fillStyle(C.paper, 1).fillCircle(x - 3, y + 56, 36);
+      g.lineStyle(4, C.ink, 1).strokeCircle(x - 3, y + 56, 36);
+      o.add(text(this, x - 3, y + 57, d.icon, d.icon.length > 1 ? 28 : 36, '#2a1f17').setOrigin(0.5));
+      o.add(text(this, x - 3, y + 136, d.name, 26).setOrigin(0.5));
+      o.add(text(this, x - 3, y + 160, d.desc, 18, C.text, false).setOrigin(0.5, 0).setWordWrapWidth(184).setLineSpacing(4));
       const can = st.coins >= d.price && !full;
       const b = button(this, x, y + 318, 180, 64, `사기 ${d.price}`, () => {
         if (buy(st, k)) {
@@ -655,7 +681,7 @@ export class GameScene extends Phaser.Scene {
           this.refreshHud();
           this.showShop();
         } else sfx.bad();
-      }, can ? 0x2fbf71 : 0x4a4560, 26);
+      }, can ? C.green : C.grey, 26);
       o.add(b);
     });
 
@@ -665,7 +691,7 @@ export class GameScene extends Phaser.Scene {
         saveRun(st);
         this.showShop();
       } else sfx.bad();
-    }, st.coins >= st.shop.reroll ? 0x8a5cff : 0x4a4560, 26);
+    }, st.coins >= st.shop.reroll ? 0x8b5ca6 : C.grey, 26);
     o.add(rb);
 
     o.add(text(this, W / 2, 770, full ? `내 부적 (가득 참: 눌러서 팔기)` : `내 부적 ${st.charms.length}/${MAX_CHARMS} (눌러서 팔기)`, 22, C.dim).setOrigin(0.5));
@@ -675,9 +701,9 @@ export class GameScene extends Phaser.Scene {
       const y = 830;
       const armed = this.sellArm === id;
       const g = this.add.graphics();
-      g.fillStyle(armed ? 0x5a1f2a : C.panel, 1).fillRoundedRect(x - 64, y - 34, 128, 68, 12);
-      g.lineStyle(2, d.color, 1).strokeRoundedRect(x - 64, y - 34, 128, 68, 12);
-      const t = text(this, x, y, armed ? `팔기 +${sellPrice(id)}?` : d.name, armed ? 18 : 20, armed ? '#ffc2c8' : C.text).setOrigin(0.5);
+      box(g, x - 64, y - 34, 124, 64, armed ? 0xf0b8a8 : C.paper, { sh: 4 });
+      g.fillStyle(d.color, 1).fillRect(x - 61, y - 31, 8, 58);
+      const t = text(this, x, y, armed ? `팔기 +${sellPrice(id)}?` : d.name, armed ? 18 : 20, armed ? C.boss : C.text).setOrigin(0.5);
       if (t.width > 116) t.setScale(116 / t.width);
       const z = this.add.zone(x, y, 128, 68).setInteractive({ useHandCursor: true });
       z.on('pointerup', () => {
@@ -698,7 +724,7 @@ export class GameScene extends Phaser.Scene {
 
     const nr = st.round + 1;
     const boss = isBossRound(nr) ? ' · ☠ 보스' : '';
-    o.add(text(this, W / 2, 940, `다음: 라운드 ${nr} · 목표 ${fmt(targetFor(nr))}${boss}`, 24, isBossRound(nr) ? '#ff8a8a' : C.text).setOrigin(0.5));
+    o.add(text(this, W / 2, 940, `다음: 라운드 ${nr} · 목표 ${fmt(targetFor(nr))}${boss}`, 24, isBossRound(nr) ? C.boss : C.text).setOrigin(0.5));
     o.add(
       button(this, W / 2, 1030, 440, 100, '다음 라운드 ▶', () => {
         this.sellArm = null;
@@ -711,7 +737,7 @@ export class GameScene extends Phaser.Scene {
         this.handG.y = 200;
         this.tweens.add({ targets: this.handG, y: 0, duration: 300, ease: 'Back.out' });
         this.roundIntro();
-      }, 0x3d8bff, 36),
+      }, C.chips, 36),
     );
     if (this.sellArmTip) o.add(this.sellArmTip);
   }
@@ -733,8 +759,8 @@ export class GameScene extends Phaser.Scene {
     saveRun(null);
     const o = this.add.container(0, 0).setDepth(80);
     this.overlay = o;
-    o.add(this.add.rectangle(W / 2, H / 2, W, H, 0x07060c, 0.9).setInteractive());
-    o.add(text(this, W / 2, 300, st.won ? '대단한 판이었어요' : '게임 오버', 64, st.won ? '#ffd25a' : '#ff6b6b').setOrigin(0.5));
+    o.add(this.add.rectangle(W / 2, H / 2, W, H, C.bg, 0.97).setInteractive());
+    o.add(text(this, W / 2, 300, st.won ? '대단한 판이었어요' : '게임 오버', 64, st.won ? C.gold : C.boss).setOrigin(0.5));
     const lines = [
       `라운드 ${st.round}${st.score < st.target ? ` (목표 ${fmt(st.target)} 중 ${fmt(st.score)})` : ''}`,
       `총점 ${fmt(st.total)}`,
@@ -742,8 +768,8 @@ export class GameScene extends Phaser.Scene {
       `부적: ${st.charms.map((c) => CHARMS[c].name).join(', ') || '없음'}`,
     ];
     o.add(text(this, W / 2, 470, lines.join('\n'), 28, C.text, false).setOrigin(0.5, 0).setLineSpacing(18).setWordWrapWidth(620));
-    o.add(button(this, W / 2, 900, 420, 100, '다시 하기', () => this.scene.start('Game', { run: newRun() }), 0x2fbf71, 38));
-    o.add(button(this, W / 2, 1030, 420, 90, '처음 화면', () => this.scene.start('Title'), 0x4a4560, 30));
+    o.add(button(this, W / 2, 900, 420, 100, '다시 하기', () => this.scene.start('Game', { run: newRun() }), C.green, 38));
+    o.add(button(this, W / 2, 1030, 420, 90, '처음 화면', () => this.scene.start('Title'), C.grey, 30));
   }
 }
 
