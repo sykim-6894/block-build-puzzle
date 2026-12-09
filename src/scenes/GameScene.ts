@@ -4,6 +4,7 @@ import {
   BOSSES,
   N,
   ROUNDS,
+  SETS_PER_ROUND,
   buy,
   canPlace,
   idx,
@@ -29,7 +30,7 @@ const BX = (W - CELL * N) / 2;
 const BY = 384;
 const HAND_Y = 1135;
 const HAND_X = [125, 360, 595];
-const MINI = 46;
+const MINI = 42;
 const DRAG_LIFT = 150; // the dragged piece floats above the finger
 
 type Txt = Phaser.GameObjects.Text;
@@ -52,6 +53,9 @@ export class GameScene extends Phaser.Scene {
   busy = false;
   shownScore = 0;
   sellArm: CharmId | null = null;
+  setsG!: Phaser.GameObjects.Graphics;
+  setsLabel!: Txt;
+  setsPulse?: Phaser.Tweens.Tween;
   pops: (Txt | undefined)[] = [];
 
   constructor() {
@@ -122,7 +126,6 @@ export class GameScene extends Phaser.Scene {
     this.hud.score = text(this, W / 2, 112, '', 56).setOrigin(0.5);
     this.barG = this.add.graphics();
     this.hud.target = text(this, 30, 152, '', 22, C.dim);
-    this.hud.sets = text(this, W - 30, 152, '', 22, C.dim).setOrigin(1, 0);
     this.calcG = this.add.graphics();
     this.hud.chips = text(this, 190, 240, '0', 50, '#faf3e3').setStroke('#2a1f17', 8).setOrigin(0.5);
     this.hud.x = text(this, W / 2, 232, '×', 44, C.text).setOrigin(0.5);
@@ -146,10 +149,52 @@ export class GameScene extends Phaser.Scene {
     this.hud.round.setText(`라운드 ${st.round}/${ROUNDS}${boss}`).setColor(st.boss ? C.boss : C.text);
     this.hud.coins.setText(`코인 ${st.coins}`);
     this.hud.target.setText(`목표 ${fmt(st.target)}`);
-    const sets = st.setsLeft + (st.hand.some(Boolean) ? 1 : 0);
-    this.hud.sets.setText(`남은 묶음 ${sets}`);
+    this.drawSets();
     this.drawScore();
     this.drawCharms();
+  }
+
+  /** Big "sets left" strip on top of the hand tray: one pip per set, the current set shows its pieces. */
+  drawSets() {
+    const st = this.st;
+    if (!this.setsG) {
+      this.setsG = this.add.graphics().setDepth(2);
+      this.setsLabel = text(this, 40, HAND_Y - 90, '', 30).setOrigin(0, 0.5).setDepth(2);
+    }
+    const total = SETS_PER_ROUND - (st.charms.includes('greed') ? 1 : 0);
+    const inHand = st.hand.filter(Boolean).length;
+    const left = st.setsLeft + (inHand ? 1 : 0);
+    const last = left <= 1 && st.phase === 'play';
+    this.setsLabel.setText(last ? '마지막 묶음!' : `남은 묶음 ${left}`).setColor(last ? C.boss : C.text);
+    const g = this.setsG;
+    g.clear();
+    const pw = 52;
+    const ph = 38;
+    const gap = 8;
+    const x0 = W - 44 - total * pw - (total - 1) * gap;
+    const y = HAND_Y - 109;
+    // left to right: the set in hand first, then the ones still to come, then used ones
+    for (let k = 0; k < total; k++) {
+      const x = x0 + k * (pw + gap);
+      if (k >= left) {
+        g.lineStyle(3, C.ink, 0.25).strokeRect(x, y, pw, ph);
+        continue;
+      }
+      const current = k === 0 && inHand > 0;
+      g.fillStyle(C.ink, 1).fillRect(x + 4, y + 4, pw, ph);
+      g.fillStyle(last ? C.mult : current ? C.goldN : C.chips, 1).fillRect(x, y, pw, ph);
+      g.lineStyle(3, C.ink, 1).strokeRect(x, y, pw, ph);
+      // three little pieces per set; the set in hand shows only what is left
+      const n = current ? inHand : 3;
+      for (let j = 0; j < 3; j++) g.fillStyle(j < n ? C.paper : C.ink, j < n ? 1 : 0.3).fillRect(x + 9 + j * 13, y + 13, 9, 12);
+    }
+    if (last && !this.setsPulse) {
+      this.setsPulse = this.tweens.add({ targets: this.setsLabel, scale: 1.12, yoyo: true, repeat: -1, duration: 380, ease: 'Sine.inOut' });
+    } else if (!last && this.setsPulse) {
+      this.setsPulse.stop();
+      this.setsPulse = undefined;
+      this.setsLabel.setScale(1);
+    }
   }
 
   drawScore() {
@@ -285,14 +330,15 @@ export class GameScene extends Phaser.Scene {
 
   handOrigin(slot: number, p: Piece) {
     const { w, h } = shapeSize(p.shape);
-    return { x: HAND_X[slot] - (w * MINI) / 2, y: HAND_Y - (h * MINI) / 2 };
+    return { x: HAND_X[slot] - (w * MINI) / 2, y: HAND_Y + 18 - (h * MINI) / 2 };
   }
 
   drawHand() {
     const g = this.handG;
     g.clear();
     box(g, 20, HAND_Y - 115, W - 46, 226, C.panel, { sh: 6 });
-    g.lineStyle(2, C.ink, 0.25).lineBetween(255, HAND_Y - 95, 255, HAND_Y + 90).lineBetween(470, HAND_Y - 95, 470, HAND_Y + 90);
+    g.lineStyle(3, C.ink, 0.5).lineBetween(34, HAND_Y - 66, W - 40, HAND_Y - 66);
+    g.lineStyle(2, C.ink, 0.25).lineBetween(255, HAND_Y - 56, 255, HAND_Y + 96).lineBetween(470, HAND_Y - 56, 470, HAND_Y + 96);
     this.st.hand.forEach((p, slot) => {
       if (!p || this.drag?.slot === slot) return;
       const o = this.handOrigin(slot, p);
@@ -406,7 +452,7 @@ export class GameScene extends Phaser.Scene {
     res.placed.forEach((i, k) => (mid[i] = { color: piece.color, ...(k === piece.bombAt ? { bomb: 1 } : {}) }));
     this.drawBoard(this.st.board);
     this.drawHand();
-    this.hud.sets.setText(`남은 묶음 ${this.st.setsLeft + (this.st.hand.some(Boolean) ? 1 : 0)}`);
+    this.drawSets();
 
     // pop the placed cells (those that did not clear)
     for (const i of res.placed) {
@@ -524,19 +570,122 @@ export class GameScene extends Phaser.Scene {
     });
     this.time.delayedCall(delay + 60, () => {
       this.setCalc(res.chips, res.mult);
-      this.bigGain(res.gain);
-      this.countScore(() => this.afterMove(res));
+      this.slam(res);
     });
   }
 
-  bigGain(gain: number) {
-    const size = Math.min(120, 40 + Math.log10(Math.max(10, gain)) * 16);
+  /** Chips and mult smash together into the gain, which then flies up into the score as tokens. */
+  slam(res: MoveResult) {
+    const cy = 240;
+    const ghosts = [this.hud.chips, this.hud.mult].map((t) =>
+      text(this, t.x, t.y, t.text, 50, '#faf3e3').setOrigin(0.5).setStroke('#2a1f17', 8).setDepth(37),
+    );
+    this.hud.chips.setAlpha(0.25);
+    this.hud.mult.setAlpha(0.25);
+    sfx.step(6);
+    this.tweens.add({
+      targets: ghosts,
+      x: W / 2,
+      y: cy,
+      scale: 1.3,
+      duration: 200,
+      ease: 'Cubic.in',
+      onComplete: () => {
+        ghosts.forEach((g) => g.destroy());
+        this.hud.chips.setAlpha(1);
+        this.hud.mult.setAlpha(1);
+        // impact ring where they meet
+        const ring = this.add.circle(W / 2, cy, 40, C.paper, 1).setStrokeStyle(6, C.ink).setDepth(36);
+        this.tweens.add({ targets: ring, scale: 3, alpha: 0, duration: 320, ease: 'Cubic.out', onComplete: () => ring.destroy() });
+        const from = this.bigGain(res.gain, cy);
+        this.flyToScore(res.gain, from, () => this.afterMove(res));
+      },
+    });
+  }
+
+  /** The big "+1,234" number, sized and coloured by how big the hit was. Returns where tokens fly from. */
+  bigGain(gain: number, y = BY + CELL * 4) {
+    const lg = Math.log10(Math.max(10, gain));
+    const size = Math.min(130, 44 + lg * 18);
     const color = gain >= 10000 ? '#ff6a4d' : gain >= 2000 ? '#ffc23d' : '#faf3e3';
-    const t = text(this, W / 2, BY + CELL * 4, `+${fmt(gain)}`, size, color).setOrigin(0.5).setStroke('#2a1f17', 12).setShadow(6, 6, '#2a1f17', 0, true, true).setDepth(36);
-    t.setScale(0.3);
-    this.tweens.add({ targets: t, scale: 1, duration: 260, ease: 'Back.out' });
-    this.tweens.add({ targets: t, y: 130, alpha: 0, scale: 0.5, delay: 520, duration: 380, ease: 'Cubic.in', onComplete: () => t.destroy() });
+    const t = text(this, W / 2, y, `+${fmt(gain)}`, size, color).setOrigin(0.5).setStroke('#2a1f17', 12).setShadow(6, 6, '#2a1f17', 0, true, true).setDepth(38);
+    t.setScale(2.2).setAngle(-4);
+    this.tweens.add({ targets: t, scale: 1, angle: 0, duration: 220, ease: 'Back.out' });
+    this.tweens.add({ targets: t, alpha: 0, scale: 0.7, delay: 650, duration: 300, onComplete: () => t.destroy() });
+    this.cameras.main.shake(160 + lg * 60, Math.min(0.03, 0.004 * lg));
     if (gain >= 2000) this.cameras.main.flash(160, 250, 243, 227);
+    // praise stamp by size of the hit compared to the round target
+    const ratio = gain / this.st.target;
+    const praise = ratio >= 1 ? '폭발!!' : ratio >= 0.5 ? '대박!' : ratio >= 0.2 ? '좋아!' : '';
+    if (praise) {
+      const st = text(this, W / 2 + 150, y + 70, praise, ratio >= 1 ? 54 : 42, ratio >= 1 ? '#ff6a4d' : '#ffc23d')
+        .setOrigin(0.5)
+        .setStroke('#2a1f17', 10)
+        .setAngle(-12)
+        .setDepth(39)
+        .setScale(3)
+        .setAlpha(0);
+      this.tweens.add({ targets: st, scale: 1, alpha: 1, delay: 120, duration: 180, ease: 'Cubic.in' });
+      this.tweens.add({ targets: st, alpha: 0, y: st.y - 30, delay: 900, duration: 300, onComplete: () => st.destroy() });
+      this.time.delayedCall(300, () => sfx.mul(5));
+    }
+    this.particles.setParticleTint(C.goldN);
+    this.particles.explode(Math.min(60, 10 + Math.round(lg * 8)), W / 2, y);
+    return { x: W / 2, y };
+  }
+
+  /** Little gold tokens fly into the score; each one ticks the score up. */
+  flyToScore(gain: number, from: { x: number; y: number }, done: () => void) {
+    const start = this.shownScore;
+    const to = this.st.score;
+    const n = Phaser.Math.Clamp(Math.round(Math.log2(Math.max(2, gain))), 4, 22);
+    const scoreY = 112;
+    let landed = 0;
+    for (let k = 0; k < n; k++) {
+      const tok = this.add.rectangle(from.x + Phaser.Math.Between(-90, 90), from.y + Phaser.Math.Between(-30, 30), 18, 18, C.goldN).setStrokeStyle(3, C.ink).setDepth(40).setAngle(Phaser.Math.Between(0, 90));
+      this.tweens.add({
+        targets: tok,
+        x: W / 2 + Phaser.Math.Between(-30, 30),
+        y: scoreY,
+        angle: tok.angle + 270,
+        scale: 0.6,
+        delay: 260 + k * 35,
+        duration: 380,
+        ease: 'Cubic.in',
+        onComplete: () => {
+          tok.destroy();
+          landed++;
+          this.shownScore = Math.round(start + ((to - start) * landed) / n);
+          this.drawScore();
+          this.hud.score.setColor('#c8442f');
+          this.bump(this.hud.score, 1.15 + Math.min(0.5, landed / n / 2));
+          sfx.step(Math.min(9, Math.floor((landed / n) * 9)));
+          if (landed === n) this.scoreLanded(start, to, done);
+        },
+      });
+    }
+  }
+
+  scoreLanded(start: number, to: number, done: () => void) {
+    this.shownScore = to;
+    this.drawScore();
+    this.bump(this.hud.score, 1.6);
+    this.time.delayedCall(220, () => this.hud.score.setColor(C.text));
+    this.particles.setParticleTint(C.goldN);
+    this.particles.explode(18, W / 2, 112);
+    // the target bar shines where it just filled
+    const f0 = Math.min(1, start / this.st.target);
+    const f1 = Math.min(1, to / this.st.target);
+    if (f1 > f0) {
+      const bar = this.add.rectangle(30 + (W - 60) * f0, 141, (W - 60) * (f1 - f0), 14, 0xffffff, 0.9).setOrigin(0, 0.5).setDepth(5);
+      this.tweens.add({ targets: bar, alpha: 0, scaleY: 2.4, duration: 420, onComplete: () => bar.destroy() });
+    }
+    if (start < this.st.target && to >= this.st.target) {
+      const st = text(this, W / 2, 175, '목표 달성!', 40, '#4f8f3e').setOrigin(0.5).setStroke('#faf3e3', 8).setDepth(41).setScale(2.5).setAngle(-6);
+      this.tweens.add({ targets: st, scale: 1, duration: 200, ease: 'Back.out' });
+      this.tweens.add({ targets: st, alpha: 0, delay: 900, duration: 300, onComplete: () => st.destroy() });
+    }
+    this.time.delayedCall(150, done);
   }
 
   countScore(done: () => void) {
@@ -549,16 +698,15 @@ export class GameScene extends Phaser.Scene {
     this.tweens.addCounter({
       from,
       to,
-      duration: Math.min(700, 250 + (to - from) / 20),
-      delay: 300,
+      duration: 200,
       onUpdate: (tw) => {
-        this.shownScore = tw.getValue() ?? to;
+        this.shownScore = Math.round(tw.getValue() ?? to);
         this.drawScore();
       },
       onComplete: () => {
         this.shownScore = to;
         this.drawScore();
-        this.bump(this.hud.score, 1.25);
+        this.bump(this.hud.score, 1.15);
         done();
       },
     });
